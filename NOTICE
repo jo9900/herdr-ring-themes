@@ -1,0 +1,10 @@
+herdr-ring-themes
+Copyright 2026 jo9900
+
+The tabLabel function in shared/ring.js is adapted from the tabs mod that ships with Herdr
+(https://herdr.dev), which is licensed under the Apache License, Version 2.0.
+
+themes/cyanotype includes fonts under the SIL Open Font License 1.1 (license texts beside them):
+- Architects Daughter, Copyright (c) 2010 Kimberly Geswein
+- Cyanotype Mono Bold, a renamed copy of JetBrains Mono Bold, Copyright 2020 The JetBrains Mono Project Authors
+The lettering in stamp.svg is drawn from Noto Sans SC (SIL Open Font License 1.1).
