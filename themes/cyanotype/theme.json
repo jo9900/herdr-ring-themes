@@ -1,0 +1,29 @@
+{
+  "name": "ring-cyanotype",
+  "title": "Cyanotype",
+  "herdr_theme": "graphite",
+  "background": { "image": "mods/ring-cyanotype/blueprint-paper.jpg", "fit": "cover" },
+  "colors": { "background": "#071a3a", "foreground": "#eef4ff", "chrome": "#0f3a7d", "border": "#b9d2f5", "accent": "#ffd84a",
+    "ansi0": "#7f9ccb", "ansi1": "#ff9d9d", "ansi2": "#a8f0b8", "ansi3": "#ffe07a",
+    "ansi4": "#9cc8ff", "ansi5": "#e0b8ff", "ansi6": "#7ee8ff", "ansi7": "#dfe9fa",
+    "ansi8": "#a3bce4", "ansi9": "#ffb5b5", "ansi10": "#c2f7cd", "ansi11": "#ffeaa0",
+    "ansi12": "#bcdaff", "ansi13": "#ecd0ff", "ansi14": "#b0f2ff", "ansi15": "#ffffff" },
+  "terminal_opacity": 0.35,
+  "grab": "#7ee8ff",
+  "title_bar": 37,
+  "top": 136,
+  "bottom": 201,
+  "left": 266,
+  "right": 310,
+  "main_bar": 40,
+  "main": { "border": { "width": 2, "color": "#eef4ff" } },
+  "side": { "border": { "width": 2, "color": "#eef4ff" } },
+  "switch_button": { "bg": "#00000000", "ink": "#b9d2f5", "border": "#b9d2f5", "font": "JetBrains Mono", "radius": 0 },
+  "page": {
+    "rulers": { "side": 10, "bottom": 12 },
+    "main_margin": [17, 6, 13, 6],
+    "side_margin": [11, 12, 10, 12],
+    "side_bar": 34,
+    "switch_width": 118
+  }
+}
