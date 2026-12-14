@@ -73,7 +73,7 @@ function status(session, size) {
   if (session.status === "blocked") {
     const second = Math.floor(Date.now() / BLINK_MS) % 4 >= 2;
     return row(YELLOW).child(tinted("triangle", 12, 11, YELLOW))
-      .child(word(second ? (time ? `等你确认 · ${time}` : "等你确认") : "NEEDS YOU"));
+      .child(word(second ? (time ? `WAITING · ${time}` : "WAITING") : "NEEDS YOU"));
   }
   if (session.status === "done") return row(GREEN).child(word("✓ DONE"));
   return row(PALE).child(word("IDLE"));
@@ -306,7 +306,7 @@ export default class Cyanotype extends View {
     const note = (text, color) => spaced(text, 10.5, 0.1).text_color(color);
     return h_flex().size_full().items_center().gap(14).pl(86).pr(14)
       .child(div().flex_none().font_family(HAND).text_size(15).line_height("18px").text_color(WHITE).child("HERDR · RING ASSEMBLY"))
-      .child(note(`DWG HR-0482 · REV C · ${counts.total} VIEWS · 晒图 CYANOTYPE`, PALE))
+      .child(note(`DWG HR-0482 · REV C · ${counts.total} VIEWS · CYANOTYPE`, PALE))
       .child(div().flex_1())
       .when(counts.blocked > 0, el => el.child(h_flex().flex_none().items_center().gap(6).child(tinted("triangle", 11, 10, YELLOW))
         .child(note(`${counts.blocked} REVISION${counts.blocked > 1 ? "S" : ""} PENDING`, YELLOW))))
