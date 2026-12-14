@@ -1,5 +1,5 @@
 // The whole window as one sheet. A block clips what its mod draws, yet a drawing has marks that run
-// across blocks: outlines around a figure, the revision cloud, the arrow, the dimension line, the rulers.
+// across blocks: the arrow from a figure to the detail, the dimension line under the detail, the rulers.
 // So every mark is placed in sheet coordinates (layout px from the window's top-left), and each block
 // draws the marks that touch it, shifted to its own origin. Together the pieces make one picture.
 

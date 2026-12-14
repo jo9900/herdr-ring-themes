@@ -1,15 +1,19 @@
 // Cyanotype: the window is one blueprint sheet. Every session is a view on it (FIG. 01) and the main
-// terminal is the enlarged detail of the selected one. Running: a pen traces the view's outline and section
-// lines grow under its title. Needs you: a blinking revision cloud surrounds the view.
+// terminal is the enlarged detail of the selected one. Every view has one thin frame and nothing else is boxed;
+// the selected one's frame is brighter and thicker. The status is a coloured dimension line along the bottom of
+// the view. Running: light moves along its ticks from both ends to the label. Needs you: the ticks grow towards
+// the label and light spreads out from it. Done: a plain line.
+// Each cell redraws only itself, a few times a second: Herdr's own transitions redraw the whole window at the
+// display's refresh rate.
 // Parts (props().part): "cell" (default, props().slot), "title", "main" (the detail's caption), "side" (the
 // title block above the side terminal), "margin" (the space around frames, props().node is its layout id).
 // props().sample shows made-up sessions.
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { props, settings, window, checking } from "herdr";
+import { props, settings, window as appWindow, checking } from "herdr";
 import { ringState, elapsed, Preview, keepTimeCurrent, asSessionCell, asEmptyCell } from "./ring.js";
-import { sheetBoxes, inset, grow, touches, reportSize, heightBesideRuler } from "./page.js";
+import { sheetBoxes, inset, touches, reportSize, heightBesideRuler } from "./page.js";
 
 const ART = "mods/ring-cyanotype";
 const HAND = "Architects Daughter";
@@ -27,9 +31,7 @@ const CLEAR = "#00000000";
 
 const ROW = 16;
 const HEADER = 30;
-const ARC = 14;
 const DRAWING = { w: 242, h: 190, top: 46 };
-const STAMP = { w: 180, h: 86, top: 249, end: 340 };
 const TARGET = { w: 140, h: 104 };
 // Space between a cell's block and its frame: top, right, bottom, left.
 const TOP_ROW = [11, 12, 11, 12];
@@ -38,21 +40,25 @@ const BOTTOM_ROW = [11, 12, 10, 12];
 const CELL_MARGIN = [TOP_ROW, TOP_ROW, TOP_ROW, SIDE_COLUMN, BOTTOM_ROW, BOTTOM_ROW, SIDE_COLUMN];
 const RING = [0, 1, 2, 3, 4, 5, 6];
 
-// Motion is read off the clock, so all pieces of one mark move together. A trace takes a fifth of its
-// period per side, rests, then fades; START_MS lets a fresh element be drawn at its start first.
-const CELL_TRACE_MS = 6000;
-const MAIN_TRACE_MS = 9000;
-const HATCH_MS = 3000;
-const BLINK_MS = 400;
-const START_MS = 40;
-const FADE_AT = 0.85;
-const IDLE_CHECK_MS = 500;
+const STILL_CHECK_MS = 500;
+// How each status is drawn: its colour, its label and, if it moves, how often.
+const LOOK = {
+  working: { color: CYAN, label: "RUNNING", stepMs: 150 },
+  blocked: { color: YELLOW, label: "NEEDS YOU", stepMs: 110 },
+  done: { color: GREEN, label: "DONE" },
+};
+const GAUGE = { height: 18, bottom: 7, side: 10, font: 16 };
+const TICK = { gap: 9, width: 1.5, height: 9, strip: 990 };
+// How bright the ticks are that move towards the label, the first one leading.
+const LIT_TICKS = [1, 0.85, 0.65, 0.4, 0.2];
+// The ticks of a call grow from the first to the second height, and one wave of light spans this many of them.
+const CALL = { low: 2, high: 17, wave: 12 };
 
 const figure = (slot) => `FIG. ${String(slot + 1).padStart(2, "0")}`;
 
 // JetBrains Mono text with space between its letters (in em), which Herdr has no property for.
 const spaced = (text, size, space) => h_flex().flex_none().font_family(MONO).text_size(size)
-  .children([...text].map(c => div().flex_none().w(size * ((c > "\u2fff" ? 1 : 0.6) + space)).child(c)));
+  .children([...text].map(c => div().flex_none().w(size * (0.6 + space)).child(c)));
 
 const placed = (element, box) => element.absolute().left(box.x).top(box.y).w(box.w).h(box.h);
 
@@ -60,81 +66,57 @@ const tinted = (name, w, h, color) => svg(`${ART}/${name}.svg`).flex_none().w(w)
 
 const picture = (name, box) => placed(image(`${ART}/${name}.svg`), box);
 
-const tag = (text, size, line, pad) => div().flex_none().px(pad).border(1).border_color(WHITE).font_family(HAND)
+const lettering = (text, size, line) => div().flex_none().font_family(HAND)
   .text_size(size).line_height(`${line}px`).text_color(WHITE).child(text);
 
-function status(session, size) {
-  const time = elapsed(session.since);
-  const row = (color) => h_flex().flex_none().items_center().gap(6).text_color(color);
-  const word = (text) => spaced(text, size, 0.06);
-  if (session.status === "working") {
-    return row(CYAN).child(tinted("spinner", 12, 12, CYAN).spin(2400)).child(word(time ? `RUNNING · ${time}` : "RUNNING"));
-  }
-  if (session.status === "blocked") {
-    const second = Math.floor(Date.now() / BLINK_MS) % 4 >= 2;
-    return row(YELLOW).child(tinted("triangle", 12, 11, YELLOW))
-      .child(word(second ? (time ? `WAITING · ${time}` : "WAITING") : "NEEDS YOU"));
-  }
-  if (session.status === "done") return row(GREEN).child(word("✓ DONE"));
-  return row(PALE).child(word("IDLE"));
+const needsYou = (session) => session?.status === "blocked";
+
+const lookOf = (session) => LOOK[session?.status] ?? null;
+
+// Read off the clock, so sessions with the same status move together.
+const stepNow = (look) => Math.floor(Date.now() / look.stepMs);
+
+const labelOf = (look, session) => [look.label, elapsed(session.since)].filter(Boolean).join(" · ");
+
+// One half of a running gauge: dim ticks, and bright ones moving from the outer end towards the label.
+function ticks(look, length, mirrored) {
+  const from = (element, x) => (mirrored ? element.right(x) : element.left(x));
+  const places = Math.max(1, Math.floor(length / TICK.gap)) + LIT_TICKS.length;
+  const lead = stepNow(look) % places;
+  const bright = LIT_TICKS.map((opacity, i) => ({ opacity, at: lead - i })).filter(tick => tick.at >= 0);
+  return div().relative().flex_1().min_w(0).h(TICK.height).overflow_hidden()
+    .child(from(tinted("ticks", TICK.strip, TICK.height, look.color).absolute().top(0).opacity(0.6), mirrored ? TICK.width - TICK.gap : 0))
+    .children(bright.map(({ opacity, at }) =>
+      from(div().absolute().top(0).w(TICK.width + 1).h(TICK.height).bg(WHITE).opacity(opacity), at * TICK.gap)));
 }
 
-// Section lines that grow along the bottom of a title bar.
-function hatch(id, width) {
-  const now = Date.now();
-  const started = now % HATCH_MS >= START_MS;
-  return div().id(`${id}-hatch-${Math.floor(now / HATCH_MS)}`).absolute().left(0).bottom(0).h(5).overflow_hidden()
-    .w(started ? width : 0).transition("width", { duration: HATCH_MS * 0.75, easing: "linear" })
-    .child(tinted("hatch", 1600, 5, CYAN));
-}
-
-// A bright line with a soft edge. `grows` is the property that changes while the pen draws it.
-function stroke(id, grows, length, duration) {
-  const level = (inset, color) => {
-    const bar = div().absolute().rounded(3).bg(color);
-    return grows === "width" ? bar.left(0).right(0).top(inset).bottom(inset) : bar.top(0).bottom(0).left(inset).right(inset);
+// One half of a needs-you gauge: ticks that grow towards the label, with light spreading out from it.
+function call(look, length, mirrored, moves) {
+  const count = Math.max(1, Math.floor(length / TICK.gap));
+  const tick = (i) => {
+    const near = 1 - i / count;
+    const height = CALL.low + (CALL.high - CALL.low) * near ** 2;
+    const behind = (((stepNow(look) - i) % CALL.wave) + CALL.wave) % CALL.wave;
+    const bar = div().absolute().top((GAUGE.height - height) / 2).w(2).h(height).bg(look.color)
+      .opacity(moves ? Math.max(0.5, 1 - behind / (CALL.wave - 3)) : 1);
+    return mirrored ? bar.left(i * TICK.gap) : bar.right(i * TICK.gap);
   };
-  const line = div().id(id).absolute().transition(grows, { duration, easing: "linear" })
-    .child(level(0, `${CYAN}0a`)).child(level(2, `${CYAN}16`)).child(level(4, `${CYAN}30`)).child(level(6, CYAN));
-  return grows === "width" ? line.h(15).w(length) : line.w(15).h(length);
+  return div().relative().flex_1().min_w(0).h(GAUGE.height).overflow_hidden().children(Array.from({ length: count }, (_, i) => tick(i)));
 }
 
-// The pen going clockwise around a box, at whatever point the clock says.
-function trace(id, box, period) {
-  const now = Date.now();
-  const lap = `${id}-${Math.floor(now / period)}`;
-  const at = now % period;
-  const side = period / 5;
-  const step = at < START_MS ? 0 : Math.min(5, 1 + Math.floor(at / side));
-  const drawn = (index, length) => (step > index ? length : 0);
-  const fading = at >= period * FADE_AT;
-  const corner = [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0], [0, 0]][step];
-  const ride = { duration: side, easing: "linear" };
-  return placed(div().id(`${lap}-trace`), box)
-    .child(div().id(`${lap}-lines`).absolute().inset_0().opacity(fading ? 0 : 1)
-      .transition("opacity", { duration: period * (1 - FADE_AT), easing: "linear" })
-      .child(stroke(`${lap}-top`, "width", drawn(0, box.w), side).left(0).top(-6))
-      .child(stroke(`${lap}-right`, "height", drawn(1, box.h), side).right(-6).top(0))
-      .child(stroke(`${lap}-bottom`, "width", drawn(2, box.w), side).right(0).bottom(-6))
-      .child(stroke(`${lap}-left`, "height", drawn(3, box.h), side).left(-6).bottom(0)))
-    .child(div().id(`${lap}-pen`).absolute().size(30).left(corner[0] * box.w - 13.5).top(corner[1] * box.h - 13.5)
-      .transition("left", ride).transition("top", ride)
-      .child(image(`${ART}/pen.svg`).size(30)));
-}
-
-const outline = (box) => placed(div(), box).border(1).border_color(WHITE);
-
-// Arcs around a box, spaced so that a whole number of them fits each side.
-function cloud(box) {
-  const across = Math.round(box.w / ARC);
-  const down = Math.round(box.h / ARC);
-  const arcs = (count, draw) => Array.from({ length: count }, (_, i) => draw(i));
-  const on = Math.floor(Date.now() / BLINK_MS) % 2 === 0;
-  return placed(div(), box).opacity(on ? 1 : 0.12)
-    .children(arcs(across, i => tinted("cloud-top", ARC, 8, YELLOW).absolute().top(0).left(i * box.w / across)))
-    .children(arcs(across, i => tinted("cloud-bottom", ARC, 8, YELLOW).absolute().bottom(0).left(i * box.w / across)))
-    .children(arcs(down, i => tinted("cloud-left", 8, ARC, YELLOW).absolute().left(0).top(i * box.h / down)))
-    .children(arcs(down, i => tinted("cloud-right", 8, ARC, YELLOW).absolute().right(0).top(i * box.h / down)));
+// A dimension line whose label is the status of a session.
+function gauge(look, label, width, { moves = true } = {}) {
+  const running = moves && look === LOOK.working;
+  const half = (width - label.length * GAUGE.font * 0.62 - 60) / 2;
+  const text = div().flex_none().px(12).font_family(HAND).text_size(GAUGE.font).line_height(`${GAUGE.height}px`).text_color(look.color).child(label);
+  if (look === LOOK.blocked) {
+    return h_flex().items_center().child(call(look, half, false, moves)).child(text).child(call(look, half, true, moves));
+  }
+  const line = (mirrored) => (running ? ticks(look, half, mirrored) : div().flex_1().h(2).bg(look.color));
+  const cap = () => div().flex_none().w(2).h(15).bg(look.color);
+  const head = (side) => tinted(`dimension-${side}`, 8, 14, look.color);
+  return h_flex().items_center().child(cap()).child(head("left")).child(line(false))
+    .child(text).child(line(true)).child(head("right")).child(cap());
 }
 
 // The arrow from the selected view to the detail, with its letter.
@@ -154,16 +136,12 @@ function arrow(slot, cell, main) {
   ];
 }
 
-// The width of the detail, measured below it.
-function dimension(main) {
+// Below the detail: its status, or its width while nothing happens in it. Still, as it crosses several blocks.
+function dimension(main, session) {
   const box = { x: main.x, y: main.y + main.h + 9, w: main.w, h: 14 };
-  const line = () => div().flex_1().h(1).bg(`${WHITE}e6`);
-  const end = () => div().flex_none().w(1).h(13).bg(`${WHITE}e6`);
-  const head = (side) => image(`${ART}/dimension-${side}.svg`).flex_none().w(8).h(14);
-  return { box, draw: () => placed(h_flex(), box).items_center().child(end()).child(head("left")).child(line())
-    .child(div().flex_none().px(20).font_family(HAND).text_size(11).line_height("13px").text_color(WHITE)
-      .child(`${Math.round(main.w)} · DETAIL A · SCALE 2:1`))
-    .child(line()).child(head("right")).child(end()) };
+  const look = lookOf(session) ?? { color: WHITE };
+  const label = session && lookOf(session) ? labelOf(look, session) : `${Math.round(main.w)} · DETAIL A · SCALE 2:1`;
+  return { box, draw: () => placed(gauge(look, label, main.w, { moves: false }), box) };
 }
 
 // Zone letters down both sides and numbers along the bottom.
@@ -185,35 +163,14 @@ const cellFrame = (boxes, slot) => inset(boxes[`cell-${slot + 1}`], ...CELL_MARG
 // Every mark on the sheet that is not inside a frame: the box it covers and how to draw it.
 function marks(boxes, ring) {
   const main = boxes.centre;
-  const list = [...rulers(boxes.root), dimension(main), { box: grow(main, 7), draw: () => outline(grow(main, 7)) }];
+  const list = [...rulers(boxes.root), dimension(main, ring.shown)];
   for (const slot of RING) {
     const session = ring.sessions[slot];
     if (!session) continue;
     const cell = cellFrame(boxes, slot);
-    if (session.selected) list.push({ box: grow(cell, 8), draw: () => outline(grow(cell, 8)) }, ...arrow(slot, cell, main));
-    if (session.status === "working") list.push({ box: grow(cell, 14), moves: CELL_TRACE_MS, draw: () => trace(`cell-${slot}`, grow(cell, 4), CELL_TRACE_MS) });
-    if (session.status === "blocked") {
-      const around = grow(cell, 12);
-      list.push({ box: around, moves: BLINK_MS, draw: () => cloud(around) });
-    }
-  }
-  if (ring.shown?.status === "working") {
-    list.push({ box: grow(main, 14), moves: MAIN_TRACE_MS, draw: () => trace("main", grow(main, 4), MAIN_TRACE_MS) });
+    if (session.selected) list.push(...arrow(slot, cell, main));
   }
   return list;
-}
-
-// How long until the next moment at which something with one of these periods changes course.
-function msToNextStep(periods) {
-  const now = Date.now();
-  const waits = periods.flatMap(period => {
-    const at = now % period;
-    const steps = period === BLINK_MS ? [period]
-      : period === HATCH_MS ? [START_MS, period]
-      : [START_MS, period * 0.2, period * 0.4, period * 0.6, period * 0.8, period * FADE_AT, period];
-    return steps.filter(step => step > at).slice(0, 1).map(step => step - at);
-  });
-  return Math.max(1, Math.ceil(Math.min(...waits)));
 }
 
 export default class Cyanotype extends View {
@@ -224,20 +181,20 @@ export default class Cyanotype extends View {
     this.node = options.node ?? `cell-${this.slot + 1}`;
     this.sample = Boolean(options.sample);
     this.sampleStartedAt = Date.now();
-    this.periods = new Set();
+    this.stepMs = 0;
     this.preview = new Preview();
-    if (this.part === "cell") this.preview.start(cx);
     keepTimeCurrent(cx);
-    this.keepMoving(cx);
+    if (this.part !== "cell") return;
+    this.preview.start(cx);
+    this.keepStepping(cx);
   }
 
-  // Redraws at each turn of whatever moves here; `periods` is filled by render.
-  keepMoving(cx) {
+  // Redraws this cell alone at every step while something in it moves; render sets `stepMs`.
+  keepStepping(cx) {
     if (checking()) return;
-    const periods = [...this.periods];
-    cx.timer.after(periods.length ? msToNextStep(periods) : IDLE_CHECK_MS, (cx) => {
-      if (periods.length && window()?.visible !== false) cx.notify();
-      this.keepMoving(cx);
+    cx.timer.after(this.stepMs ? this.stepMs - Date.now() % this.stepMs + 1 : STILL_CHECK_MS, (cx) => {
+      if (this.stepMs && appWindow()?.visible !== false) cx.notify();
+      this.keepStepping(cx);
     });
   }
 
@@ -251,7 +208,6 @@ export default class Cyanotype extends View {
   sheetPiece(boxes, ring) {
     const own = boxes[this.node];
     const visible = marks(boxes, ring).filter(mark => touches(mark.box, own));
-    for (const mark of visible) if (mark.moves) this.periods.add(mark.moves);
     return div().absolute().left(-own.x).top(-own.y).w(boxes.root.w).h(boxes.root.h).children(visible.map(mark => mark.draw()));
   }
 
@@ -270,27 +226,24 @@ export default class Cyanotype extends View {
   }
 
   renderSession(session, frame) {
-    const blocked = session.status === "blocked";
-    const working = session.status === "working";
-    const border = blocked ? 2 : 1.5;
+    const look = lookOf(session);
     const drawing = frame.h >= 300;
-    const stamped = drawing && session.status === "done";
-    if (working) this.periods.add(HATCH_MS);
-    if (blocked) this.periods.add(BLINK_MS);
-    const above = stamped ? STAMP.end : drawing ? DRAWING.top + DRAWING.h : HEADER + 4;
-    const lines = this.preview.lines(Math.floor((frame.h - 2 * border - above - 7) / ROW));
-    const cell = v_flex().id(`cyanotype-cell-${this.slot}`).border(border).border_color(blocked ? YELLOW : WHITE).overflow_hidden()
+    const above = drawing ? DRAWING.top + DRAWING.h : HEADER + 4;
+    const below = look ? GAUGE.height + GAUGE.bottom + 2 : 7;
+    const lines = this.preview.outputLines(Math.floor((frame.h - 3 - above - below) / ROW));
+    const { side } = GAUGE;
+    const cell = v_flex().id(`cyanotype-cell-${this.slot}`).border(session.selected ? 2 : 1.5).border_color(session.selected ? WHITE : PALE).overflow_hidden()
       .when(drawing, el => el.child(picture("terminal", { x: (frame.w - DRAWING.w) / 2, y: DRAWING.top, w: DRAWING.w, h: DRAWING.h })))
-      .when(stamped, el => el.child(picture("stamp", { x: (frame.w - STAMP.w) / 2, y: STAMP.top, w: STAMP.w, h: STAMP.h })))
-      .child(h_flex().relative().h(HEADER).flex_none().items_center().gap(8).px(10).border_b(1).border_color(PALE).text_color(WHITE)
-        .child(tag(figure(this.slot), 12, 16, 5))
+      .child(h_flex().h(HEADER).flex_none().items_center().gap(10).px(10).text_color(WHITE)
+        .child(lettering(figure(this.slot), 14, 18))
         .child(spaced(session.program.toUpperCase(), 12, 0.08).font_family(MONO_BOLD))
         .child(div().flex_1().min_w(0).truncate().font_family(SANS).text_size(12.5).child(session.title))
-        .child(status(session, 11))
-        .when(working, el => el.child(hatch(`cell-${this.slot}`, frame.w))))
-      .child(v_flex().flex_1().min_h(0).overflow_hidden().justify_end().px(10).pb(7).font_family(MONO).text_size(11).line_height(`${ROW}px`).text_color(TEXT)
+        .when(!look, el => el.child(spaced("IDLE", 11, 0.06).text_color(PALE))))
+      .child(v_flex().flex_1().min_h(0).overflow_hidden().justify_end().px(10).pb(below).font_family(MONO).text_size(11).line_height(`${ROW}px`).text_color(TEXT)
         .children(lines.map(line => div().h(ROW).flex_none().whitespace_nowrap().overflow_hidden()
-          .when(blocked && line.includes("?"), el => el.text_color(YELLOW)).child(line || " "))));
+          .when(needsYou(session) && line.includes("?"), el => el.text_color(YELLOW)).child(line || " "))))
+      .when(Boolean(look), el => el.child(gauge(look, labelOf(look, session), frame.w - 2 * side)
+        .absolute().left(side).right(side).bottom(GAUGE.bottom).h(GAUGE.height)));
     return asSessionCell(cell, session);
   }
 
@@ -299,6 +252,8 @@ export default class Cyanotype extends View {
     this.preview.follow(session, cx);
     const frame = cellFrame(boxes, this.slot);
     const cell = session ? this.renderSession(session, frame) : this.renderEmpty(frame);
+    const look = lookOf(session);
+    this.stepMs = look?.stepMs ?? 0;
     return this.sheetPiece(boxes, ring).child(placed(cell, frame));
   }
 
@@ -314,38 +269,32 @@ export default class Cyanotype extends View {
       .child(tinted("projection", 38, 16, WHITE));
   }
 
-  renderMain(session, boxes) {
-    const bar = h_flex().relative().size_full().items_center().gap(10).px(16).border_b(1).border_color(WHITE).text_color(WHITE)
-      .child(tag("DETAIL A", 13, 18, 6));
+  renderMain(session) {
+    const bar = h_flex().size_full().items_center().gap(12).px(16).text_color(WHITE)
+      .child(lettering("DETAIL A", 16, 20));
     if (!session) return bar;
-    const working = session.status === "working";
-    if (working) this.periods.add(HATCH_MS);
-    if (session.status === "blocked") this.periods.add(BLINK_MS);
     return bar
       .child(spaced(session.program.toUpperCase(), 12.5, 0.1).font_family(MONO_BOLD))
       .child(div().min_w(0).truncate().font_family(SANS).text_size(13).child(session.title))
-      .child(h_flex().flex_1().min_w(0).items_center().gap(5).font_family(MONO).text_size(12).text_color(PALE)
-        .when(Boolean(session.branch), el => el.child(tinted("branch", 12, 12, PALE)).child(div().min_w(0).truncate().child(session.branch))))
-      .child(status(session, 11.5))
-      .when(working, el => el.child(hatch("main", boxes ? boxes.centre.w : 600)));
+      .when(Boolean(session.branch), el => el.child(h_flex().min_w(0).items_center().gap(5).font_family(MONO).text_size(12).text_color(PALE)
+        .child(tinted("branch", 12, 12, PALE)).child(div().min_w(0).truncate().child(session.branch))));
   }
 
   renderSide() {
-    const entry = (name, value, first) => v_flex().flex_1().min_w(0).h_full().justify_center().px(8)
-      .when(!first, el => el.border_l(1).border_color(WHITE))
+    const entry = (name, value) => v_flex().flex_1().min_w(0).h_full().justify_center().px(8)
       .child(div().font_family(SANS).text_size(9).line_height("11px").text_color(PALE).child(h_flex().gap(0.9).children([...name].map(c => div().flex_none().child(c)))))
       .child(div().font_family(MONO).text_size(11).line_height("15px").text_color(WHITE).truncate().child(value));
-    return h_flex().size_full().border_b(1).border_color(WHITE)
-      .child(entry("DWG NO.", "HR-0482", true)).child(entry("DRAWN", "herdr")).child(entry("SHELL", "zsh · local")).child(entry("SHEET", "1 / 1"));
+    return h_flex().size_full()
+      .child(entry("DWG NO.", "HR-0482")).child(entry("DRAWN", "herdr")).child(entry("SHELL", "zsh · local")).child(entry("SHEET", "1 / 1"));
   }
 
   render(cx) {
-    this.periods.clear();
+    this.stepMs = 0;
     if (this.part === "side") return this.renderSide();
     const ring = ringState(this.sample, this.sampleStartedAt);
     if (this.part === "title") return this.renderTitle(ring.counts);
+    if (this.part === "main") return this.renderMain(ring.shown);
     const boxes = sheetBoxes();
-    if (this.part === "main") return this.renderMain(ring.shown, boxes);
     const block = div().relative().size_full().overflow_hidden().bg(CLEAR).on_size_change((size) => this.measure(size));
     if (!boxes) return block;
     return block.child(this.part === "cell" ? this.renderCell(boxes, ring, cx) : this.sheetPiece(boxes, ring));

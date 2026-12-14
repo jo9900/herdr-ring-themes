@@ -1,4 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 30 30" fill="none" >
-  <defs><radialGradient id="glow"><stop offset="0.3" stop-color="#7ee8ff" stop-opacity="0.9"/><stop offset="0.5" stop-color="#7ee8ff" stop-opacity="0.4"/><stop offset="0.75" stop-color="#7ee8ff" stop-opacity="0.1"/><stop offset="1" stop-color="#7ee8ff" stop-opacity="0"/></radialGradient></defs>
-  <circle cx="15" cy="15" r="15" fill="url(#glow)"/><circle cx="15" cy="15" r="4.5" fill="#ffffff"/>
-</svg>

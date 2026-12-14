@@ -120,6 +120,8 @@ def page_layout(theme, sample=False):
     main = centre["children"][1]
     pane = main["content"]["pane"]
     pane["header"]["reveal"] = "hover"
+    # Only split panes get a header and a frame: a single one already sits in the detail's frame.
+    pane["lone"] = False
     # See-through terminals: nothing solid between them and the paper.
     if "terminal_opacity" in theme:
         root["terminal_opacity"] = theme["terminal_opacity"]

@@ -13,16 +13,21 @@ status.
 
 Your sessions as views on one sheet of blueprint paper, with the main terminal as the enlarged detail.
 
+Every view has one thin frame. Its status is a dimension line along the bottom:
+
 | Status | What you see |
 |---|---|
-| Running | a cyan pen traces the outline, section lines grow under the title |
-| Needs you | a yellow revision cloud blinks around the view |
-| Done | `✓ DONE`, and a green stamp in the tall cells |
-| Selected | a second outline, and an arrow to the main terminal |
-| Empty | a dashed outline; click it to start a session there |
+| Running | cyan ticks, with light moving along them from both ends to `RUNNING · 12m` |
+| Needs you | yellow ticks that grow towards `NEEDS YOU · 3m`, with light spreading out from it |
+| Done | a plain green line with `DONE` |
+| Idle | no line, only `IDLE` in the corner |
+| Selected | a brighter, thicker frame, and an arrow to the main terminal |
+| Empty | a dashed frame with a target; click it to start a session there |
 
-The running pen moves all the time, so it costs CPU: about 35% of one core while a session ran on the
-author's Mac, against 20–25% for Herdr's own layout. With every session idle the sheet is still.
+The dimension line under the main terminal shows the status of the session in it.
+
+Only cells that are running or need you move. Each redraws itself 7 to 9 times a second, which costs far less
+than Herdr's own transitions: those redraw the whole window at the display's refresh rate.
 
 ## Install
 
@@ -97,7 +102,8 @@ ring.counts           // { total, working, blocked, done }
 ```
 
 Herdr can animate opacity, width, height, left and top (back and forth), spin an SVG, and step through
-text frames. Themes here use only those.
+text frames. All of these redraw the whole window at the display's refresh rate. To spend less, redraw one
+cell a few times a second with a timer and `cx.notify()`, as `keepStepping` in Cyanotype's `main.js` does.
 
 ## License
 

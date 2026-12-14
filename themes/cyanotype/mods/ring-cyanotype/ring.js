@@ -15,6 +15,7 @@ const PENDING_MS = 8000;
 const PREVIEW_MS = 2500;
 const MINUTE_MS = 60000;
 const DEPART_MS = 60;
+const RULE = /^\s*─{20,}/;
 
 const SAMPLES = [
   { program: "claude", title: "refactor payment webhook", status: "working", ago: 12, branch: "feat/webhook-retry",
@@ -229,6 +230,17 @@ export class Preview {
   // The last `count` lines.
   lines(count) {
     return count > 0 ? this.text.replace(/\s+$/, "").split("\n").slice(-count) : [];
+  }
+
+  // The last `count` lines of what the program wrote: no blank lines, and without an agent's input box
+  // (a prompt between two rules) and the status lines under it.
+  outputLines(count) {
+    if (count <= 0) return [];
+    const all = this.text.split("\n");
+    const rules = all.flatMap((line, i) => (RULE.test(line) ? [i] : []));
+    const [top, bottom] = rules.slice(-2);
+    const hasInputBox = bottom !== undefined && /^\s*[❯>]/.test(all[top + 1] ?? "");
+    return (hasInputBox ? all.slice(0, top) : all).filter(line => line.trim()).slice(-count);
   }
 }
 

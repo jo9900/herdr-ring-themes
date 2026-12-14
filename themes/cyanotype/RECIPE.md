@@ -13,15 +13,19 @@ no gaps: cells and the main terminal leave space around their frames for marks.
 
 ## How it behaves
 
-- running: a cyan pen traces the view's outline clockwise (6s, 9s around the detail), and section lines grow
-  under the title every 3s.
-- needs you: a yellow revision cloud around the view blinks; the label alternates between `NEEDS YOU` and
-  `WAITING` with the time.
-- done: `✓ DONE`, and a green `CHECKED` stamp in the tall cells.
-- selected: a second outline around the view, and arrow A pointing to the detail.
-- empty: dashed outline with a target; click it to start a session there.
+- every view has one thin frame, and nothing inside it is boxed. The status is a dimension line along the bottom
+  of the view, with the status and its time as the label. Colour is used for nothing else in the frame.
+- running: cyan ticks. Five brighter ones move from both ends towards `RUNNING`, one tick every 150 ms.
+- needs you: yellow ticks that grow towards `NEEDS YOU`. A wave of light spreads out from the label, one tick
+  every 110 ms. The line of the preview that asks the question is yellow too.
+- done: a plain green line with `DONE`.
+- idle: no line; `IDLE` at the right of the title.
+- the line under the detail shows the status of the session in it, and does not move.
+- selected: a brighter and thicker frame, and arrow A pointing to the detail.
+- empty: a dashed frame with corner marks and a target; click it to start a session there.
+- the preview leaves out an agent's input box and status lines, so a small cell shows what it wrote.
 - both terminals are see-through: the paper shows behind their text under a light navy tint.
-- Herdr's own pane header shows when the pointer is at the top of the main terminal.
+- Herdr's own pane headers show only when the main terminal is split, when the pointer is at the top of a pane.
 
 ## Built from
 
@@ -35,8 +39,11 @@ no gaps: cells and the main terminal leave space around their frames for marks.
 ## Watch out
 
 - Layout nodes must not have gaps or dividers: even one pixel between blocks breaks the marks.
-- Motion is read from the clock, so the pieces of one mark stay in step. Do not give a view its own start time.
-- The pen moves at the display's refresh rate, so running sessions cost noticeably more CPU than idle ones.
+- Do not use Herdr's transitions or spinning pictures: one of them redraws the whole window at the display's
+  refresh rate. A timer redraws one cell with `cx.notify()` instead, and stops while nothing in it moves.
+- The steps are read from the clock, so views with the same status move together.
+- The dashes of a native border get shorter and closer as it gets thinner; 1.5 is the thinnest that looks right.
+- A picture wider than 4096 device pixels is cut off: keep `ticks.svg` short.
 - The bottom-right corner shows the terminal named `side`. Start it once, or that corner stays empty:
   `hc run --bg --keep --no-parent --name side`.
 - `mods/ring-cyanotype/ring.js` reads the last lines of each terminal with `hc read`. Nothing uses the network.
@@ -46,5 +53,6 @@ no gaps: cells and the main terminal leave space around their frames for marks.
 - `herdr-app check` passes for `ring-cyanotype` and `theme-switch`.
 - Clicking a cell moves that session into the main terminal, and arrow A points from its cell.
 - Clicking an empty cell starts a session in that cell.
-- A running session has the cyan pen, and one that asks a question has the yellow cloud.
-- Outlines and clouds cross from one block to the next without a break.
+- A running session has moving cyan ticks, and one that asks a question has yellow ones.
+- With no session running or waiting, nothing moves.
+- The dimension line under the detail crosses from one block to the next without a break.

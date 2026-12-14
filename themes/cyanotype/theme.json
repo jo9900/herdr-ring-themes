@@ -16,8 +16,8 @@
   "left": 266,
   "right": 310,
   "main_bar": 40,
-  "main": { "border": { "width": 2, "color": "#eef4ff" } },
-  "side": { "border": { "width": 2, "color": "#eef4ff" } },
+  "main": { "border": { "width": 1.5, "color": "#eef4ff" } },
+  "side": { "border": { "width": 1.5, "color": "#b9d2f5" } },
   "switch_button": { "bg": "#00000000", "ink": "#b9d2f5", "border": "#b9d2f5", "font": "JetBrains Mono", "radius": 0 },
   "page": {
     "rulers": { "side": 10, "bottom": 12 },

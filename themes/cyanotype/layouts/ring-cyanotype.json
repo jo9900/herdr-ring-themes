@@ -237,13 +237,13 @@
                  "focus_lone": false,
                  "veil": 0.15,
                  "gap": 1,
-                 "lone": true
+                 "lone": false
                 }
                }
               }
              ],
              "border": {
-              "width": 2,
+              "width": 1.5,
               "color": "#eef4ff"
              }
             },
@@ -380,8 +380,8 @@
              "type": "column",
              "resizable": false,
              "border": {
-              "width": 2,
-              "color": "#eef4ff"
+              "width": 1.5,
+              "color": "#b9d2f5"
              },
              "children": [
               {
