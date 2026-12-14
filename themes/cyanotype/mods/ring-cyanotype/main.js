@@ -33,11 +33,9 @@ const ROW = 16;
 const HEADER = 30;
 const DRAWING = { w: 242, h: 190, top: 46 };
 const TARGET = { w: 140, h: 104 };
-// Space between a cell's block and its frame: top, right, bottom, left.
-const TOP_ROW = [11, 12, 11, 12];
-const SIDE_COLUMN = [11, 12, 9, 12];
-const BOTTOM_ROW = [11, 12, 10, 12];
-const CELL_MARGIN = [TOP_ROW, TOP_ROW, TOP_ROW, SIDE_COLUMN, BOTTOM_ROW, BOTTOM_ROW, SIDE_COLUMN];
+// Space between a cell's block and its frame on every side, so frames are twice this apart. The two terminals have
+// the same space, set in theme.json.
+const MARGIN = 12;
 const RING = [0, 1, 2, 3, 4, 5, 6];
 
 const STILL_CHECK_MS = 500;
@@ -124,7 +122,7 @@ function arrow(slot, cell, main) {
   const middleY = cell.y + cell.h * 0.6;
   const across = { 0: 0.833, 1: 0.5, 2: 0.167, 4: 0.3, 5: 0.833 }[slot];
   const x = cell.x + cell.w * (across ?? 0);
-  const spot = slot <= 2 ? { name: "down", x, y: (cell.y + cell.h + main.y) / 2 + 3 }
+  const spot = slot <= 2 ? { name: "down", x, y: (cell.y + cell.h + main.y) / 2 }
     : slot === 3 ? { name: "left", x: (main.x + main.w + cell.x) / 2, y: middleY }
     : slot === 6 ? { name: "right", x: (cell.x + cell.w + main.x) / 2, y: middleY }
     : { name: "up", x, y: (main.y + main.h + cell.y) / 2 };
@@ -138,7 +136,8 @@ function arrow(slot, cell, main) {
 
 // Below the detail: its status, or its width while nothing happens in it. Still, as it crosses several blocks.
 function dimension(main, session) {
-  const box = { x: main.x, y: main.y + main.h + 9, w: main.w, h: 14 };
+  const height = 14;
+  const box = { x: main.x, y: main.y + main.h + MARGIN - height / 2, w: main.w, h: height };
   const look = lookOf(session) ?? { color: WHITE };
   const label = session && lookOf(session) ? labelOf(look, session) : `${Math.round(main.w)} · DETAIL A · SCALE 2:1`;
   return { box, draw: () => placed(gauge(look, label, main.w, { moves: false }), box) };
@@ -158,7 +157,7 @@ function rulers(sheet) {
   return [...sides, ...sideTicks, ...numbers, ...numberTicks];
 }
 
-const cellFrame = (boxes, slot) => inset(boxes[`cell-${slot + 1}`], ...CELL_MARGIN[slot]);
+const cellFrame = (boxes, slot) => inset(boxes[`cell-${slot + 1}`], MARGIN, MARGIN, MARGIN, MARGIN);
 
 // Every mark on the sheet that is not inside a frame: the box it covers and how to draw it.
 function marks(boxes, ring) {

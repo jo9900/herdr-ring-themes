@@ -21,8 +21,8 @@
   "switch_button": { "bg": "#00000000", "ink": "#b9d2f5", "border": "#b9d2f5", "font": "JetBrains Mono", "radius": 0 },
   "page": {
     "rulers": { "side": 10, "bottom": 12 },
-    "main_margin": [17, 6, 13, 6],
-    "side_margin": [11, 12, 10, 12],
+    "main_margin": [12, 12, 12, 12],
+    "side_margin": [12, 12, 12, 12],
     "side_bar": 34,
     "switch_width": 118
   }
